@@ -3,11 +3,11 @@
     accessToken,
     serverUrl,
     note,
-    updateCookie,
     emojis,
     defaultFFMpegArgs,
+    corsAnywhereUrl,
   } from "../lib/store";
-  import { getNote, init } from "../lib/misskey";
+  import { getNote } from "../lib/misskey";
   import { splitEmojis } from "../lib/splitEmojis";
   import { MiAuth } from "../lib/miauth.svelte";
 
@@ -38,8 +38,6 @@
   const getNoteData = async () => {
     noteId = sanitizedNoteId;
     serverUrl.set(sanitizedServerUrl);
-    updateCookie();
-    init();
 
     const noteData = await getNote(noteId);
     note.set(noteData);
@@ -51,14 +49,13 @@
 
 <div class="grid gap-4">
   <div>
-    <label for="server-url">サーバーURL</label>
+    <label for="server-url">サーバーURL<span class="text-red-400">*</span></label>
     <input
       id="server-url"
       bind:value={$serverUrl}
       type="text"
       class="input input-xs input-bordered md:input-md md:w-64"
       placeholder="EX: https://voskey.icalo.net"
-      oninput={updateCookie}
     />
     {#if $serverUrl !== sanitizedServerUrl}
       <div class="mt-1 text-sm">
@@ -73,18 +70,20 @@
     {/if}
   </div>
   <div>
-    <label for="access-token">アクセストークン</label>
+    <label for="access-token">アクセストークン<span class="text-red-400">*</span></label>
     <input
       id="access-token"
       bind:value={$accessToken}
       type="password"
       class="input input-xs input-bordered md:input-md md:w-64"
-      oninput={updateCookie}
     />
     {#if $serverUrl}
       <button
         class="btn btn-xs inline-block"
-        onclick={() => open(miauth.getUrl())}
+        onclick={() => {
+	  serverUrl.set(sanitizedServerUrl);
+	  open(miauth.getUrl());
+        }}
       >
         認証でトークンを生成
       </button>
@@ -99,13 +98,12 @@
     {/if}
   </div>
   <div>
-    <label for="note-id">ノートID</label>
+    <label for="note-id">ノートID<span class="text-red-400">*</span></label>
     <input
       id="note-id"
       bind:value={noteId}
       type="text"
       class="input input-xs input-bordered md:input-md md:w-64"
-      oninput={updateCookie}
     />
     {#if noteId !== sanitizedNoteId}
       <div class="mt-1 text-sm">
@@ -127,10 +125,23 @@
       type="text"
       class="input input-xs input-bordered md:input-md md:w-64"
       placeholder="EX: -lossless 1"
-      oninput={updateCookie}
     />
   </div>
-  <button class="btn btn-primary" onclick={getNoteData}>ノート取得</button>
+  <div>
+    <label for="default-ffmpeg-args">cors-anywhere URL</label>
+    <input
+      id="cors-anywhere-url"
+      bind:value={$corsAnywhereUrl}
+      type="text"
+      class="input input-xs input-bordered md:input-md md:w-64"
+      placeholder="EX: https://example-cors-anywhere.com"
+    />
+  </div>
+  <button
+    class="btn btn-primary"
+    onclick={getNoteData}
+    disabled={!($serverUrl && $accessToken && noteId)}
+  >ノート取得</button>
   <textarea
     class="textarea textarea-bordered"
     readonly

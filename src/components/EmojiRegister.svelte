@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { defaultFFMpegArgs, note, serverUrl, type Emoji } from "../lib/store";
+  import { defaultFFMpegArgs, note, serverUrl, corsAnywhereUrl, type Emoji } from "../lib/store";
   import { get } from "svelte/store";
   import { convert } from "../lib/ffmpeg";
   import type { AdminEmojiAddRequest } from "misskey-js/entities.js";
-  import { addEmoji } from "../lib/misskey";
+  import { fetchImage, addEmoji } from "../lib/misskey";
 
   export let emoji: Emoji;
 
@@ -26,7 +26,12 @@
     縦幅128px劣化圧縮GIFアニメ: "-vf scale=-1:128 -loop 0",
   };
 
-  const imageConvert = async () => {
+  const getImageByFetch = async () => {
+    beforeConvertFile = await fetchImage(emoji.file.url, emoji.file.name);
+    convertImage();
+  };
+
+  const getImageFromClipboard = async () => {
     const clipboardData = await navigator.clipboard.read();
     let imageFile: File;
 
@@ -35,30 +40,34 @@
       if (item.types.includes(emoji.file.type)) {
         const blob = await item.getType(emoji.file.type);
 
-        const reader = new FileReader();
-        reader.addEventListener("load", () => {
-          beforeConvertImg.src = reader.result as string;
-        });
         beforeConvertFile = new File([blob], emoji.file.name, {
           type: emoji.file.type,
         });
-        reader.readAsDataURL(blob);
-        afterConvertFile = await convert(beforeConvertFile, ffmpegArgs);
-        if (afterConvertFile != null) {
-          afterConvertImg.src = URL.createObjectURL(afterConvertFile);
-        }
+        convertImage();
+        return;
       }
     }
   };
 
-  const imageConvertwithUpload = async () => {
+  const getImageWithUpload = async () => {
     beforeConvertFile = inputFile[0];
-    beforeConvertImg.src = URL.createObjectURL(beforeConvertFile);
-    afterConvertFile = await convert(beforeConvertFile, ffmpegArgs);
-    if (afterConvertFile != null) {
-      afterConvertImg.src = URL.createObjectURL(afterConvertFile);
-    }
+    convertImage();
   };
+
+  function convertImage() {
+    if (beforeConvertFile) {
+      beforeConvertImg.src = URL.createObjectURL(beforeConvertFile);
+      convert(beforeConvertFile, ffmpegArgs)
+        .then(v => {
+          afterConvertFile = v;
+          if (v) afterConvertImg.src = URL.createObjectURL(afterConvertFile);
+        });
+    }
+  }
+    
+  $: {
+    if (inputFile?.[0]) getImageWithUpload();
+  }
 
   let beforewidth = 0;
   let beforeheight = 0;
@@ -80,7 +89,7 @@
     category: emoji.category,
     aliases: emoji.tag,
     license: `@${get(note).user.username} ${emoji.license}`,
-    isSensitive: emoji.isSensitive !== "",
+    isSensitive: emoji.file.isSensitive,
     localOnly: emoji.localOnly !== "",
     roleIdsThatCanBeUsedThisEmojiAsReaction: [],
   };
@@ -105,14 +114,14 @@
     <div class="card-body">
       <div class="card-title text-lg">申請情報</div>
       <div class="flex flex-wrap gap-2">
-        <img class="w-4 bg-black object-contain" src={emoji.file.url} />
-        <img class="w-4 bg-white object-contain" src={emoji.file.url} />
-        <img class="w-8 bg-black object-contain" src={emoji.file.url} />
-        <img class="w-8 bg-white object-contain" src={emoji.file.url} />
-        <img class="w-16 bg-black object-contain" src={emoji.file.url} />
-        <img class="w-16 bg-white object-contain" src={emoji.file.url} />
-        <img class="w-32 bg-black object-contain" src={emoji.file.url} />
-        <img class="w-32 bg-white object-contain" src={emoji.file.url} />
+        <img class="w-4 bg-black object-contain" src={emoji.file.url} alt="original emoji: bg-black w-4" />
+        <img class="w-4 bg-white object-contain" src={emoji.file.url} alt="original emoji: bg-white w-4" />
+        <img class="w-8 bg-black object-contain" src={emoji.file.url} alt="original emoji: bg-black w-8" />
+        <img class="w-8 bg-white object-contain" src={emoji.file.url} alt="original emoji: bg-white w-8" />
+        <img class="w-16 bg-black object-contain" src={emoji.file.url} alt="original emoji: bg-black w-16" />
+        <img class="w-16 bg-white object-contain" src={emoji.file.url} alt="original emoji: bg-white w-16" />
+        <img class="w-32 bg-black object-contain" src={emoji.file.url} alt="original emoji: bg-black w-32" />
+        <img class="w-32 bg-white object-contain" src={emoji.file.url} alt="original emoji: bg-white w-32" />
       </div>
       <table class="table table-zebra table-fixed">
         <tbody>
@@ -166,6 +175,13 @@
               ></td
             >
           </tr>
+          <tr>
+            <th>センシティブ</th>
+            <td
+              class:text-pink-400={emoji.file.isSensitive}
+            >{emoji.file.isSensitive ? "はい" : "いいえ"}</td>
+          </tr>
+          <tr>
         </tbody>
       </table>
     </div>
@@ -178,7 +194,7 @@
         GIFアニメは一度画像をダウンロードしてからアップロード変換を選択して下さい
       </div>
       <div>
-        <label>ffmpeg引数</label>
+        <label for="ffmpeg-args">ffmpeg引数</label>
         <input
           id="ffmpeg-args"
           bind:value={ffmpegArgs}
@@ -196,26 +212,43 @@
           {/each}
         </div>
       </div>
-      <button
-        class="btn btn-info btn-lg btn-block shadow"
-        onclick={imageConvert}
-      >
-        変換
-      </button>
+      {#if $corsAnywhereUrl}
+        <button
+          class="btn btn-info btn-lg btn-block shadow"
+          onclick={getImageByFetch}
+        >
+          ワンクリック変換
+        </button>
+      {:else}
+        <button
+          class="btn btn-lg btn-block shadow text-sm"
+          disabled
+        >
+          ワンクリック変換にはcors-anywhere-urlが必要です
+        </button>
+      {/if}
       <div class="grid grid-cols-1 md:grid-cols-2">
-        <label class="form-control w-full">
-          <input
-            type="file"
-            bind:files={inputFile}
-            class="file-input file-input-bordered"
-          />
-        </label>
         <button
           class="btn btn-warning btn-block h-full shadow"
-          onclick={imageConvertwithUpload}
+          onclick={getImageFromClipboard}
         >
-          アップロード変換
+          クリップボードから変換
         </button>
+        <div>
+          <label
+            class="btn btn-warning btn-block h-full shadow"
+            for="input-upload-file"
+          >
+            アップロード変換
+          </label>
+          <input
+            type="file"
+            name="input-upload-file"
+            id="input-upload-file"
+            bind:files={inputFile}
+            hidden
+          />
+        </div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-md bg-base-200 shadow">
         <div class="m-4">
@@ -224,6 +257,7 @@
             bind:this={beforeConvertImg}
             class="w-32 bg-black object-contain"
             onload={beforeConvertLoaded}
+            alt="before conversion"
           />
           {#if beforeConvertFile != null}
             <table class="table">
@@ -258,6 +292,7 @@
             bind:this={afterConvertImg}
             class="w-32 bg-black object-contain"
             onload={afterConvertLoaded}
+            alt="after conversion"
           />
           {#if afterConvertFile != null}
             <table class="table">
@@ -296,7 +331,7 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
       <div>
         <div class="form-control">
-          <label> <span class="label-text">ショートコード</span></label>
+          <label for="name"> <span class="label-text">ショートコード</span></label>
           <input
             id="name"
             bind:value={sendEmojiData.name}
@@ -305,7 +340,7 @@
           />
         </div>
         <div class="form-control">
-          <label> <span class="label-text">ライセンス</span></label>
+          <label for="license"> <span class="label-text">ライセンス</span></label>
           <input
             id="license"
             bind:value={sendEmojiData.license}
@@ -315,7 +350,7 @@
         </div>
 
         <div class="form-control">
-          <label> <span class="label-text">タグ</span> </label>
+          <label for="tag"> <span class="label-text">タグ</span> </label>
           <input
             id="tag"
             bind:value={taginput}
@@ -345,7 +380,7 @@
       </div>
       <div>
         <div class="form-control">
-          <label> <span class="label-text">カテゴリー</span></label>
+          <label for="category"> <span class="label-text">カテゴリー</span></label>
           <input
             id="category"
             bind:value={sendEmojiData.category}

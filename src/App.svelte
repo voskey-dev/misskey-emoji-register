@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, type SvelteComponent } from "svelte";
   import EmojiRegister from "./components/EmojiRegister.svelte";
   import GetNote from "./components/GetNote.svelte";
   import EditNote from "./components/EditNote.svelte";
+  import ToolsDialog from "./components/ToolsDialog.svelte";
 
-  import { emojis, getCookie, note } from "./lib/store";
+  import { initStore, emojis, note } from "./lib/store";
   import { load } from "./lib/ffmpeg";
 
   let selectedTab: null | 'getnote' | 'editnote' | number = 'getnote';
+  let toolsDialog: ReturnType<typeof ToolsDialog>;
 
-  getCookie();
+  initStore();
 
   onMount(async () => {
     await load();
@@ -28,6 +30,13 @@
       <div class="navbar-start w-full break-keep">
         <h1 class="text-xl">Misskey emoji Register</h1>
       </div>
+      <button
+        class="navbar-end text-xl btn btn-ghost w-fit"
+        onclick={() => toolsDialog.show()}
+      >
+        🛠️<span class="hidden sm:inline">ツール</span>
+      </button>
+        <ToolsDialog bind:this={toolsDialog} />
     </div>
 
     <div role="tablist" class="tabs tabs-bordered bg-base-300 shadow overflow-auto">
@@ -50,7 +59,7 @@
           onclick={() => tabSelect(index)}
 	>
 	  <div class="min-w-4 flex flex-row">
-            <img class="w-4 object-contain" src={emoji.file.url} />
+            <img class="w-4 object-contain" src={emoji.file.url} alt=""/>
             <span class="px-2 whitespace-nowrap">:{emoji.name}:</span>
           </div>
 	</button>
